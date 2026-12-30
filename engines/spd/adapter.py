@@ -7,8 +7,8 @@ class SpdEngine(FlashEngine):
     FDL1 initializes external RAM, FDL2 performs flash ops.
     """
 
-    def __init__(self, fdl1_path: str, fdl1_addr: int,
-                 fdl2_path: str, fdl2_addr: int,
+    def __init__(self, fdl1_path: str | None, fdl1_addr: int | None,
+                 fdl2_path: str | None, fdl2_addr: int | None,
                  tool: str = "spd_dump",
                  pac_path: str | None = None,
                  loglevel=logging.INFO):
@@ -21,6 +21,10 @@ class SpdEngine(FlashEngine):
 
         if shutil.which(tool) is None:
             raise RuntimeError(f"{tool} not found in PATH")
+        has_fdls = all((fdl1_path, fdl1_addr is not None,
+                        fdl2_path, fdl2_addr is not None))
+        if not has_fdls and not pac_path:
+            raise ValueError("Provide FDL1/FDL2 details or a complete PAC package.")
 
     def _run(self, args: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
         cmd = [self.tool] + args
@@ -41,6 +45,9 @@ class SpdEngine(FlashEngine):
 
     def connect(self) -> bool:
         # BootROM -> FDL1 -> FDL2 handshake
+        if not all((self.fdl1[0], self.fdl1[1] is not None,
+                    self.fdl2[0], self.fdl2[1] is not None)):
+            return bool(self.pac_path)
         try:
             return self._load_fdl()
         except Exception as e:
@@ -82,6 +89,11 @@ class SpdEngine(FlashEngine):
         if not os.path.exists(image_path):
             raise FileNotFoundError(image_path)
         p = self._lookup(name)
+        image_size = os.path.getsize(image_path)
+        if p.size > 0 and image_size > p.size:
+            raise ValueError(
+                f"Image for {name} is larger than the target partition."
+            )
         r = self._run([
             "writeflash", hex(p.address), hex(p.size), image_path
         ])

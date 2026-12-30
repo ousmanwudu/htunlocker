@@ -81,6 +81,12 @@ class QcomEngine(FlashEngine):
     ) -> bool:
         if not os.path.exists(image_path):
             raise FileNotFoundError(image_path)
+        part = self._lookup(name)
+        image_size = os.path.getsize(image_path)
+        if part.size > 0 and image_size > part.size:
+            raise ValueError(
+                f"Image for {name} is larger than the target partition."
+            )
         args = ["w", name, image_path] + self._firehose_args()
         r = self._run(args)
         return r.returncode == 0

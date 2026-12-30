@@ -43,6 +43,25 @@ async def stream_operation(
         channel = f"op:{op_id}"
         await pubsub.subscribe(channel)
         try:
+            # Send a snapshot after subscribing so quick jobs cannot finish
+            # between the enqueue response and the desktop opening this stream.
+            db.refresh(operation)
+            status = str(operation.status)
+            terminal = status in {"done", "failed", "cancelled", "timeout"}
+            event = "done" if status == "done" else (
+                "failed" if status in {"failed", "timeout"} else (
+                    "cancelled" if status == "cancelled" else "progress"))
+            yield {
+                "event": event,
+                "data": {
+                    "status": status,
+                    "progress": operation.progress_pct or 0,
+                    "step": operation.error_message or status,
+                    "error": operation.error_message if event == "failed" else None,
+                },
+            }
+            if terminal:
+                return
             while not await request.is_disconnected():
                 message = await pubsub.get_message(
                     ignore_subscribe_messages=True, timeout=1.0
@@ -61,6 +80,8 @@ async def stream_operation(
                     elif payload.get("error"):
                         event = "failed"
                     yield {"event": event, "data": payload}
+                    if event in {"done", "failed"}:
+                        return
         finally:
             await pubsub.unsubscribe(channel)
             await pubsub.aclose()

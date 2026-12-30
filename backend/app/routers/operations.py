@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.deps import get_current_user, get_tenant_db
 from backend.app.models import (
     FlashOperation, FlashOperationPartition, OperationStatus, Firmware,
+    FirmwarePartition,
     Chipset, Device,
 )
 from backend.app.tasks import flash_write_task
@@ -19,8 +20,8 @@ router = APIRouter(prefix="/operations")
 class FlashWriteBody(BaseModel):
     firmware_id: int
     partition: str
-    image_path: str
     device_serial: Optional[str] = None
+    full_package: bool = False
 
 
 class LocalReportBody(BaseModel):
@@ -56,6 +57,23 @@ def enqueue_flash(
     ).first()
     if not fw:
         raise HTTPException(404, "firmware not found")
+    if body.full_package:
+        chipset_family = fw.chipset.family if fw.chipset else ""
+        pac_file_id = fw.spd_details.pac_file_id if fw.spd_details else None
+        if chipset_family != "SPD" or pac_file_id is None:
+            raise HTTPException(
+                400, "full-package queueing requires a registered Unisoc PAC")
+        partition_name = "__full_pac__"
+        image_file_id = pac_file_id
+    else:
+        firmware_partition = db.query(FirmwarePartition).filter_by(
+            firmware_id=fw.id, partition_name=body.partition
+        ).first()
+        if firmware_partition is None:
+            raise HTTPException(
+                404, "partition image is not registered for this firmware")
+        partition_name = body.partition
+        image_file_id = firmware_partition.file_id
     chip = db.query(Chipset).get(fw.chipset_id)
     device = None
     if body.device_serial:
@@ -69,18 +87,23 @@ def enqueue_flash(
         tenant_id=user.tenant_id,
         firmware_id=fw.id, engine=chip.family,
         device_id=device.id if device else None,
-        mode="write", partition_name=body.partition,
+        mode="flash_pac" if body.full_package else "write",
+        partition_name=partition_name,
+        image_file_id=image_file_id,
         status=OperationStatus.pending,
         idempotency_key=idempotency_key,
         triggered_by=user.id,
-        metadata_={"image_path": body.image_path},
+        metadata_={
+            "file_id": str(image_file_id),
+            "full_package": body.full_package,
+        },
     )
     db.add(op)
     try:
         db.flush()
         db.add(FlashOperationPartition(
             operation_id=op.id,
-            partition_name=body.partition,
+            partition_name=partition_name,
             status="pending",
         ))
         db.commit()
@@ -101,9 +124,16 @@ def enqueue_flash(
         raise
 
     db.refresh(op)
-    task = flash_write_task.delay(
-        op.id, fw.id, body.partition, body.image_path, tenant_id=user.tenant_id
-    )
+    try:
+        task = flash_write_task.delay(
+            op.id, fw.id, partition_name, tenant_id=user.tenant_id
+        )
+    except Exception as exc:
+        op.status = OperationStatus.failed
+        op.error_message = "Could not submit the flash job to the worker queue."
+        op.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(503, op.error_message) from exc
     op.celery_task_id = task.id
     db.commit()
     return {"operation_id": op.id, "task_id": task.id, "status": "pending"}
@@ -193,14 +223,29 @@ def resume_operation(op_id: int, db: Session = Depends(get_tenant_db),
     if op.status not in ("failed", "timeout"):
         raise HTTPException(
             400, f"cannot resume operation in state {op.status}")
-    image_path = (op.metadata_ or {}).get("image_path")
-    if not image_path:
-        raise HTTPException(400, "operation has no saved image path to resume")
+    file_id = (op.metadata_ or {}).get("file_id")
+    if not file_id:
+        if op.partition_name == "__full_pac__":
+            firmware = db.query(Firmware).filter_by(
+                id=op.firmware_id, tenant_id=user.tenant_id
+            ).first()
+            if not firmware or not firmware.spd_details:
+                raise HTTPException(400, "operation has no registered PAC file")
+            file_id = str(firmware.spd_details.pac_file_id)
+        else:
+            firmware_partition = db.query(FirmwarePartition).filter_by(
+                firmware_id=op.firmware_id,
+                partition_name=op.partition_name,
+            ).first()
+            if firmware_partition is None:
+                raise HTTPException(400, "operation has no registered partition image")
+            file_id = str(firmware_partition.file_id)
+        op.metadata_ = {**(op.metadata_ or {}), "file_id": file_id}
     op.status = "pending"
     reset_failed_partitions(db, op_id)
     db.commit()
     task = flash_write_task.delay(
-        op.id, op.firmware_id, op.partition_name, image_path,
+        op.id, op.firmware_id, op.partition_name,
         resume=True, tenant_id=user.tenant_id,
     )
     op.celery_task_id = task.id

@@ -260,6 +260,7 @@ async def ingest_package(
     chipset_id: int = Form(...),
     name: str = Form(...),
     package_type: str = Form(...),          # mtk_zip | unisoc_pac
+    android_version: Optional[str] = Form(None),
     db: Session = Depends(get_tenant_db),
     user: User = Depends(require_roles("admin", "operator", "superadmin")),
 ):
@@ -269,4 +270,7 @@ async def ingest_package(
         fw = await ingest_unisoc_pac(db, package, chipset_id, name, user.tenant_id)
     else:
         raise HTTPException(400, f"unknown package_type {package_type}")
+    if android_version:
+        fw.android_version = android_version
+        db.commit()
     return {"firmware_id": fw.id, "name": fw.name}

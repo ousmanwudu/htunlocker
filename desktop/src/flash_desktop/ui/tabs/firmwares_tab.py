@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QTableWidget, QTableWidgetItem, QFileDialog,
-    QComboBox, QFormLayout, QLineEdit, QMessageBox,
+    QComboBox, QFormLayout, QLineEdit, QMessageBox, QLabel,
     QDialog, QDialogButtonBox
 )
 from PySide6.QtCore import Qt
@@ -13,18 +13,25 @@ from flash_desktop.workers.api_worker import run_async
 
 
 class UploadFirmwareDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, chipsets: list[dict], parent=None):
         super().__init__(parent)
         self.setWindowTitle("Register Firmware")
         self.setMinimumWidth(500)
         form = QFormLayout(self)
 
         self.name = QLineEdit()
-        self.chipset = QLineEdit()
-        self.chipset.setPlaceholderText("MT6781")
+        self.chipset = QComboBox()
+        self._chipsets = {}
+        for chipset in chipsets:
+            family = chipset.get("family")
+            if family not in {"MTK", "SPD"}:
+                continue
+            self._chipsets[chipset["id"]] = chipset
+            self.chipset.addItem(
+                f"{chipset['name']} · {family}", chipset["id"])
         self.android = QLineEdit()
-        self.package_type = QComboBox()
-        self.package_type.addItems(["mtk_zip", "unisoc_pac"])
+        self.package_format = QLabel("MTK ZIP" if self.chipset.count() else "Unavailable")
+        self.chipset.currentIndexChanged.connect(self._update_package_format)
         self.package_path = QLineEdit()
         self.package_btn = QPushButton("Browse…")
         self.package_btn.clicked.connect(self._browse)
@@ -35,28 +42,50 @@ class UploadFirmwareDialog(QDialog):
         form.addRow("Name", self.name)
         form.addRow("Chipset", self.chipset)
         form.addRow("Android", self.android)
-        form.addRow("Package type", self.package_type)
+        form.addRow("Package format", self.package_format)
         form.addRow("Package", pkg_row)
+        note = QLabel(
+            "Package upload supports MTK ZIP and Unisoc PAC. "
+            "Qualcomm package registration is not available in this dialog.")
+        note.setWordWrap(True)
+        note.setObjectName("mutedLabel")
+        form.addRow(note)
 
         btns = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setEnabled(self.chipset.count() > 0)
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         form.addRow(btns)
 
     def _browse(self):
+        family = self._selected_chipset().get("family") if self.chipset.count() else None
+        file_filter = (
+            "MTK firmware packages (*.zip);;All files (*)"
+            if family == "MTK" else
+            "Unisoc firmware packages (*.pac);;All files (*)"
+        )
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select package", "",
-            "Firmware packages (*.zip *.pac);;All files (*)")
+            self, "Select package", "", file_filter)
         if path:
             self.package_path.setText(path)
 
+    def _selected_chipset(self) -> dict:
+        return self._chipsets.get(self.chipset.currentData(), {})
+
+    def _update_package_format(self, _index):
+        family = self._selected_chipset().get("family")
+        self.package_format.setText(
+            "MTK ZIP" if family == "MTK" else "Unisoc PAC")
+
     def data(self) -> dict:
+        chipset = self._selected_chipset()
         return {
             "name": self.name.text().strip(),
-            "chipset": self.chipset.text().strip(),
+            "chipset_id": self.chipset.currentData(),
+            "family": chipset.get("family"),
             "android_version": self.android.text().strip() or None,
-            "package_type": self.package_type.currentText(),
+            "package_type": "mtk_zip" if chipset.get("family") == "MTK" else "unisoc_pac",
             "package_path": self.package_path.text().strip(),
         }
 
@@ -103,29 +132,32 @@ class FirmwaresTab(QWidget):
                   on_error=lambda m: QMessageBox.warning(self, "Error", m))
 
     def _on_upload(self):
-        dlg = UploadFirmwareDialog(self)
+        run_async(
+            self.endpoints.list_chipsets,
+            on_done=self._show_upload_dialog,
+            on_error=lambda message: QMessageBox.warning(
+                self, "Could not load chipsets", message),
+        )
+
+    def _show_upload_dialog(self, chipsets: list[dict]):
+        dlg = UploadFirmwareDialog(chipsets, self)
         if dlg.exec() != QDialog.Accepted:
             return
         data = dlg.data()
-        if not data["name"] or not data["chipset"] or not data["package_path"]:
+        if not data["name"] or data["chipset_id"] is None or not data["package_path"]:
             QMessageBox.warning(self, "Missing fields",
                                 "Name, chipset and package are required.")
             return
 
         def do():
-            # Upload package via multipart form
             with open(data["package_path"], "rb") as f:
-                files = {"package": (data["package_path"].split("/")[-1], f,
-                                     "application/octet-stream")}
-                form = {
-                    "chipset": data["chipset"],
-                    "name": data["name"],
-                    "package_type": data["package_type"],
-                }
-                r = self.client.post("/firmwares/ingest-package",
-                                     data=form, files=files)
-                r.raise_for_status()
-                return r.json()
+                return self.endpoints.ingest_package(
+                    f,
+                    data["chipset_id"],
+                    data["name"],
+                    data["package_type"],
+                    data["android_version"],
+                )
 
         def on_done(resp):
             QMessageBox.information(self, "Registered",

@@ -24,7 +24,7 @@ class UsbScanWorker(QThread):
         try:
             hits = []
             for dev in usb.core.find(find_all=True):
-                key = (dev.idVendor, dev.idPid)
+                key = (dev.idVendor, dev.idProduct)
                 if key not in USB_MAP:
                     continue
                 family, mode = USB_MAP[key]

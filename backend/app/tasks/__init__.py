@@ -1,4 +1,4 @@
-import logging, json
+import logging, json, os, shutil, tempfile
 from datetime import datetime
 from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import text
@@ -9,8 +9,9 @@ from backend.app.config import settings
 from backend.app.database import SessionLocal
 from backend.app.models import (
     Firmware, FlashOperation, FlashOperationPartition, FlashOperationStep,
-    OperationStatus, FlashOperation as Op,
+    FirmwarePartition, OperationStatus, FlashOperation as Op,
 )
+from backend.app.services.engine_firmware import stage_engine_firmware
 from engines.factory import create_engine
 import redis
 
@@ -31,7 +32,7 @@ def _set_progress(db: Session, op: Op, pct: int, step: str):
 
 @celery.task(bind=True, name="flash.write")
 def flash_write_task(self, operation_id: int, firmware_id: int,
-                     partition: str, image_path: str,
+                     partition: str,
                      resume: bool = False, tenant_id: int | None = None):
     db = SessionLocal()
     if tenant_id is None:
@@ -81,6 +82,27 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
     partition_row = db.query(FlashOperationPartition).filter_by(
         operation_id=operation_id, partition_name=partition
     ).first()
+    firmware_partition = None if partition == "__full_pac__" else db.query(
+        FirmwarePartition
+    ).filter_by(firmware_id=firmware_id, partition_name=partition).first()
+    image_file_id = (op.metadata_ or {}).get("file_id")
+    if firmware_partition is not None and not image_file_id:
+        image_file_id = str(firmware_partition.file_id)
+    if partition == "__full_pac__" and not image_file_id:
+        image_file_id = str(fw.spd_details.pac_file_id) if fw.spd_details else None
+    if (partition != "__full_pac__" and firmware_partition is None) or not image_file_id:
+        op.status = OperationStatus.failed
+        op.error_message = "registered firmware partition image not found"
+        if partition_row:
+            partition_row.status = "failed"
+            partition_row.last_error = op.error_message
+            partition_row.finished_at = datetime.utcnow()
+        db.commit()
+        db.execute(text("RESET app.tenant_id"))
+        db.commit()
+        db.close()
+        return {"status": "failed", "error": op.error_message}
+
     if partition_row:
         partition_row.status = "running"
         partition_row.started_at = datetime.utcnow()
@@ -88,8 +110,30 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
     db.commit()
 
     engine = None
+    work_dir = tempfile.mkdtemp(prefix=f"flash-operation-{operation_id}-")
     try:
-        engine = create_engine(fw)
+        engine_row, image_path = stage_engine_firmware(
+            db, fw, image_file_id, work_dir)
+        engine = create_engine(engine_row)
+
+        if partition == "__full_pac__":
+            flash_pac = getattr(engine, "flash_pac", None)
+            if not callable(flash_pac):
+                raise RuntimeError("The selected engine does not support full PAC flashing.")
+            _set_progress(db, op, 20, "flash_pac")
+            if not flash_pac(image_path):
+                raise RuntimeError("Full PAC flashing failed.")
+            image_size = os.path.getsize(image_path)
+            op.status = OperationStatus.done
+            op.progress_pct = 100
+            if partition_row:
+                partition_row.status = "done"
+                partition_row.bytes_written = image_size
+                partition_row.total_bytes = image_size
+                partition_row.finished_at = datetime.utcnow()
+            _set_progress(db, op, 100, "done")
+            db.commit()
+            return {"status": "done"}
 
         _set_progress(db, op, 5, "connect")
         if not engine.connect():
@@ -97,6 +141,14 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
 
         _set_progress(db, op, 20, "list_partitions")
         parts = engine.list_partitions()
+        matching = next((part for part in parts if part.name == partition), None)
+        if matching is None:
+            raise RuntimeError(
+                f"Partition {partition} is not present on the connected device.")
+        image_size = os.path.getsize(image_path)
+        if matching.size > 0 and image_size > matching.size:
+            raise RuntimeError(
+                f"Image for {partition} exceeds the device partition size.")
         _set_progress(db, op, 35, f"found {len(parts)} partitions")
 
         _set_progress(db, op, 40, f"write:{partition}")
@@ -112,11 +164,7 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
         if partition_row:
             partition_row.status = "done"
             partition_row.finished_at = datetime.utcnow()
-            try:
-                import os
-                partition_row.bytes_written = os.path.getsize(image_path)
-            except OSError:
-                pass
+            partition_row.bytes_written = image_size
         _set_progress(db, op, 100, "done")
         db.commit()
         return {"status": "done"}
@@ -148,6 +196,7 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
                 engine.close()
             except Exception:
                 pass
+        shutil.rmtree(work_dir, ignore_errors=True)
         db.rollback()
         db.execute(text("RESET app.tenant_id"))
         db.commit()

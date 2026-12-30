@@ -1,6 +1,12 @@
 import sys
+from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QDialog
+
+APP_ROOT = Path(__file__).resolve().parents[3]
+for shared_path in (APP_ROOT, APP_ROOT / "mtkclient"):
+    if shared_path.is_dir() and str(shared_path) not in sys.path:
+        sys.path.insert(0, str(shared_path))
 
 from flash_desktop.api.client import ApiClient
 from flash_desktop.config import Config

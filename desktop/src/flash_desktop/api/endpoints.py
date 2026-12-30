@@ -40,6 +40,11 @@ class Endpoints:
         r.raise_for_status()
         return r.json()
 
+    def list_chipsets(self) -> list[dict]:
+        r = self.client.get("/devices/chipsets")
+        r.raise_for_status()
+        return r.json()
+
     def get_firmware(self, firmware_id: int) -> dict:
         r = self.client.get(f"/firmwares/{firmware_id}")
         r.raise_for_status()
@@ -72,6 +77,7 @@ class Endpoints:
         chipset_id: int,
         name: str,
         package_type: str = "mtk_zip",
+        android_version: Optional[str] = None,
     ) -> dict:
         files = {"package": (package_file.name, package_file, "application/octet-stream")}
         data = {
@@ -79,6 +85,8 @@ class Endpoints:
             "name": name,
             "package_type": package_type,
         }
+        if android_version:
+            data["android_version"] = android_version
         r = self.client.post("/firmwares/ingest-package", files=files, data=data)
         r.raise_for_status()
         return r.json()
@@ -88,14 +96,14 @@ class Endpoints:
         self,
         firmware_id: int,
         partition: str,
-        image_path: str,
         device_serial: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        full_package: bool = False,
     ) -> dict:
         payload: dict[str, Any] = {
             "firmware_id": firmware_id,
             "partition": partition,
-            "image_path": image_path,
+            "full_package": full_package,
         }
         if device_serial:
             payload["device_serial"] = device_serial

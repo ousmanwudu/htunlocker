@@ -3,3 +3,8 @@ httpx>=0.27
 keyring>=25
 pyusb>=1.2
 platformdirs>=4
+pyserial>=3.5
+pycryptodome>=3.20
+pycryptodomex>=3.20
+colorama>=0.4
+mfusepy

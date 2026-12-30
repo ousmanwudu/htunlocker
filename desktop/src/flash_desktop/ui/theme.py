@@ -145,6 +145,12 @@ QPushButton#primaryButton {{
 QPushButton#primaryButton:hover {{
     background: #4d168f;
 }}
+QPushButton#secondaryButton {{
+    color: #4d168f; background: #f0e7fc; border-color: #d6bff2;
+}}
+QPushButton#warningButton {{
+    color: #6a4b00; background: #fff3bf; border-color: #f0d86a;
+}}
 QPushButton#dangerButton {{
     color: {COLORS["danger"]};
     border-color: #fecdca;

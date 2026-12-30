@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from PySide6.QtCore import QThread, Signal
@@ -26,12 +27,14 @@ class FlashWorker(QThread):
     def __init__(self, engine_factory: Callable[[Any], Any],
                  firmware_row: Any,
                  partitions: list[dict],
-                 resume_plan: dict[str, int] | None = None):
+                 resume_plan: dict[str, int] | None = None,
+                 pac_path: str | None = None):
         super().__init__()
         self.engine_factory = engine_factory
         self.firmware_row = firmware_row
         self.partitions = partitions
         self.resume_plan = resume_plan or {}
+        self.pac_path = pac_path
         self.token = CancelToken()
 
     def cancel(self, reason: str = "user cancelled"):
@@ -48,6 +51,19 @@ class FlashWorker(QThread):
             self.progress.emit(2, "creating engine")
             engine = self.engine_factory(self.firmware_row)
 
+            if self.pac_path:
+                if not os.path.isfile(self.pac_path):
+                    raise FileNotFoundError(self.pac_path)
+                flash_pac = getattr(engine, "flash_pac", None)
+                if not callable(flash_pac):
+                    raise RuntimeError("The selected engine does not support PAC flashing.")
+                self.progress.emit(15, "flashing full PAC package")
+                if not flash_pac(self.pac_path):
+                    raise RuntimeError("The engine could not flash the PAC package.")
+                self.progress.emit(100, "done")
+                self.finished.emit(True, "ok", {"written": 1, "pac": True})
+                return
+
             self._check_cancel()
             self.progress.emit(5, "connecting")
             if not engine.connect():
@@ -55,7 +71,31 @@ class FlashWorker(QThread):
 
             self._check_cancel()
             self.progress.emit(15, "reading partition table")
-            _ = engine.list_partitions()
+            device_partitions = engine.list_partitions()
+            device_by_name = {part.name: part for part in device_partitions}
+            missing = [
+                part["name"] for part in self.partitions
+                if part["name"] not in device_by_name
+            ]
+            if missing:
+                preview = ", ".join(missing[:6])
+                suffix = " …" if len(missing) > 6 else ""
+                raise RuntimeError(
+                    "Selected firmware partitions are not present on the device: "
+                    f"{preview}{suffix}. Check the model and firmware package."
+                )
+
+            for part in self.partitions:
+                image_path = part["image_path"]
+                if not os.path.isfile(image_path):
+                    raise FileNotFoundError(image_path)
+                image_size = os.path.getsize(image_path)
+                device_size = device_by_name[part["name"]].size
+                if device_size > 0 and image_size > device_size:
+                    raise RuntimeError(
+                        f"{part['name']} image ({image_size} bytes) is larger "
+                        f"than the device partition ({device_size} bytes)."
+                    )
 
             total = max(1, len(self.partitions))
             written = 0

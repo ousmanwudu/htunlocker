@@ -13,14 +13,14 @@ class OperationsAPI:
         self,
         firmware_id: int,
         partition: str,
-        image_path: str,
         device_serial: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        full_package: bool = False,
     ) -> dict:
         payload = {
             "firmware_id": firmware_id,
             "partition": partition,
-            "image_path": image_path,
+            "full_package": full_package,
         }
         if device_serial:
             payload["device_serial"] = device_serial

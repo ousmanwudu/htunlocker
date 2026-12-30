@@ -196,6 +196,11 @@ class MainWindow(QMainWindow):
             button.setChecked(index == page_index)
         for page_index, button in self.workflow_buttons:
             button.setChecked(index == page_index)
+        page = self.pages[index][1]
+        if index == 0:
+            page.refresh()
+        elif index in (2, 4):
+            page.load()
 
     def _apply_theme(self):
         theme = self.config.get("theme", "auto")
@@ -226,13 +231,24 @@ class MainWindow(QMainWindow):
             f"API: {self.config.api_base}")
 
     def closeEvent(self, event):
-        worker = self.flash_tab._flash_worker
-        if worker and worker.isRunning():
-            worker.cancel("window closing")
+        worker = next((
+            candidate for candidate in (
+                self.flash_tab._flash_worker,
+                self.flash_tab._read_worker,
+            ) if candidate and candidate.isRunning()
+        ), None)
+        if worker:
+            if worker is self.flash_tab._flash_worker:
+                worker.cancel("window closing")
+            else:
+                worker.cancel()
             QMessageBox.information(
                 self, "Flash cancellation requested",
-                "The current partition will finish before the flash stops.")
+                "The current partition will finish before the operation stops.")
             event.ignore()
             return
+        if self.flash_tab._sse_worker and self.flash_tab._sse_worker.isRunning():
+            self.flash_tab._sse_worker.stop()
+            self.flash_tab._sse_worker.wait(1500)
         self.flash_tab._cleanup_package_dir()
         super().closeEvent(event)
