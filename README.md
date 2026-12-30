@@ -32,10 +32,10 @@ Database setup and migration instructions are in [backend/readme.md](backend/rea
 
 Configure `web-backend/.env` with the database URL and a private JWT secret.
 From `web-backend/`, run `npm install` and `npm run dev`. From
-`web-frontend/`, run `npm install` and `npm run dev`; Vite proxies API and
-Socket.IO traffic to `http://localhost:4000`.
+`web-frontend/`, run `npm install` and `npm run dev`; set
+`VITE_API_PROXY_TARGET` in `web-frontend/.env` to the API and Socket.IO target.
 
 ## Desktop client
 
-From `desktop/`, install the package with `python -m pip install -e .`, then
-run `flash-desktop`. The default API URL is `http://127.0.0.1:8000/api/v1`.
+From `desktop/`, install the package with `python -m pip install -e .`, set
+`FLASH_API_BASE` in `desktop/.env`, then run `flash-desktop`.

@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, Header, HTTPException, Security, status
+from sqlalchemy import text
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 from sqlalchemy.orm import Session
 
@@ -83,13 +84,18 @@ def require_scope(scope: str):
     """For API-key-authenticated automation."""
     async def dependency(
         api_key: Optional[str] = Security(api_key_header),
+        tenant_id: int = Header(..., alias="X-Tenant-ID"),
         db: Session = Depends(get_db),
     ):
         if not api_key:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing API key")
+        db.execute(
+            text("SELECT set_config('app.tenant_id', :tid, true)"),
+            {"tid": str(tenant_id)},
+        )
         prefix = api_key[:12]
         row = db.query(ApiKey).filter_by(
-            key_prefix=prefix, is_active=True
+            key_prefix=prefix, tenant_id=tenant_id, is_active=True
         ).first()
         if not row:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unknown API key")

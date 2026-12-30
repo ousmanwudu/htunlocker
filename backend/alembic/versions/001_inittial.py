@@ -5,6 +5,7 @@ Revises:
 Create Date: 2026-12-28
 """
 from pathlib import Path
+import re
 from alembic import op
 import sqlalchemy as sa
 
@@ -16,7 +17,10 @@ depends_on = None
 
 def upgrade() -> None:
     migrations_dir = Path(__file__).resolve().parents[2] / "migrations"
-    sql_files = sorted(migrations_dir.glob("*.sql"))
+    sql_files = sorted(
+        path for path in migrations_dir.glob("*.sql")
+        if re.match(r"^00[1-9]_.*\.sql$", path.name)
+    )
 
     for sql_file in sql_files:
         sql_text = sql_file.read_text(encoding="utf-8")

@@ -24,6 +24,11 @@ class Endpoints:
         r.raise_for_status()
         return r.json()
 
+    def health(self) -> dict:
+        r = self.client.get("/health")
+        r.raise_for_status()
+        return r.json()
+
     def me(self) -> dict:
         r = self.client.get("/auth/me")
         r.raise_for_status()
@@ -108,6 +113,26 @@ class Endpoints:
 
     def get_operation(self, op_id: int) -> dict:
         r = self.client.get(f"/operations/{op_id}")
+        r.raise_for_status()
+        return r.json()
+
+    def get_operation_partitions(self, op_id: int) -> list[dict]:
+        r = self.client.get(f"/operations/{op_id}/partitions")
+        r.raise_for_status()
+        return r.json()
+
+    def cancel_operation(self, op_id: int) -> dict:
+        r = self.client.post(f"/operations/{op_id}/cancel")
+        r.raise_for_status()
+        return r.json()
+
+    def get_firmware_verifications(self, firmware_id: int) -> list[dict]:
+        r = self.client.get(f"/firmwares/{firmware_id}/verifications")
+        r.raise_for_status()
+        return r.json()
+
+    def get_firmware_avb(self, firmware_id: int) -> list[dict]:
+        r = self.client.get(f"/firmwares/{firmware_id}/avb-verifications")
         r.raise_for_status()
         return r.json()
 

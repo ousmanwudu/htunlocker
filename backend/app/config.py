@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     # Application
-    APP_NAME: str = "Flash Platform"
+    APP_NAME: str
     ENV: str = "development"
     APP_DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     # PostgreSQL Database
     POSTGRES_USER: str = "flash_user"
     POSTGRES_PASSWORD: str = ""
-    POSTGRES_HOST: str = "localhost"
+    POSTGRES_HOST: str
     POSTGRES_PORT: int = 5432
     POSTGRES_DB: str = "flash_platform"
     DATABASE_URL: str | None = None
@@ -32,12 +32,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
     # Celery & Redis (app/celery_app.py & core/rate_limte.py)
-    REDIS_URL: str = "redis://localhost:6379/0"
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    REDIS_URL: str
+    CELERY_BROKER_URL: str
+    CELERY_RESULT_BACKEND: str
 
     # S3 / MinIO Object Storage (app/services/s3_client.py & files table)
-    S3_ENDPOINT_URL: str = "http://localhost:9000"
+    S3_ENDPOINT_URL: str
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET_NAME: str = "flash-files"

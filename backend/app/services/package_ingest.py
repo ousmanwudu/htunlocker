@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.app.models import (
     Chipset,
     Firmware,
+    FirmwarePartition,
     MtkFirmwareDetails,
     SpdFirmwareDetails,
 )
@@ -38,6 +39,7 @@ async def ingest_mtk_zip(
         scatter_file_id = None
         da_file_id = None
         preloader_file_id = None
+        partition_files: dict[str, object] = {}
         with zipfile.ZipFile(zip_path) as archive:
             for index, member in enumerate(archive.infolist()):
                 if member.is_dir():
@@ -65,6 +67,8 @@ async def ingest_mtk_zip(
                     da_file_id = row.id
                 elif kind == "preloader" and preloader_file_id is None:
                     preloader_file_id = row.id
+                elif kind == "image" and Path(filename).suffix.lower() in {".img", ".bin"}:
+                    partition_files.setdefault(Path(filename).stem, row.id)
 
     if scatter_file_id is None:
         raise ValueError("ZIP contains no scatter file")
@@ -82,6 +86,14 @@ async def ingest_mtk_zip(
             da_file_id=da_file_id,
             preloader_file_id=preloader_file_id,
         )
+    )
+    db.add_all(
+        FirmwarePartition(
+            firmware_id=firmware.id,
+            partition_name=partition_name,
+            file_id=file_id,
+        )
+        for partition_name, file_id in partition_files.items()
     )
     db.commit()
     return firmware
@@ -119,6 +131,7 @@ async def ingest_unisoc_pac(
 
         fdl1_file_id = None
         fdl2_file_id = None
+        partition_files: dict[str, object] = {}
         for index, entry in enumerate(archive.entries):
             filename = os.path.basename(entry.name)
             target = os.path.join(tmp, f"{index}_{filename}.img")
@@ -136,6 +149,8 @@ async def ingest_unisoc_pac(
                 fdl1_file_id = row.id
             elif kind == "fdl2" and fdl2_file_id is None:
                 fdl2_file_id = row.id
+            elif kind == "image" and Path(filename).suffix.lower() in {".img", ".bin"}:
+                partition_files.setdefault(Path(filename).stem, row.id)
 
     firmware = Firmware(
         name=firmware_name, chipset_id=chipset_id, storage="EMMC",
@@ -150,6 +165,14 @@ async def ingest_unisoc_pac(
             fdl2_file_id=fdl2_file_id,
             pac_file_id=pac_file_id,
         )
+    )
+    db.add_all(
+        FirmwarePartition(
+            firmware_id=firmware.id,
+            partition_name=partition_name,
+            file_id=file_id,
+        )
+        for partition_name, file_id in partition_files.items()
     )
     db.commit()
     return firmware

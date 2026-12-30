@@ -1,5 +1,6 @@
 """Tenant-scoped server-sent events for flash operation progress."""
 
+import json
 import redis.asyncio as redis
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from sse_starlette.sse import EventSourceResponse
 from backend.app.auth.security import decode_token
 from backend.app.config import settings
 from backend.app.database import get_db
+from backend.app.auth.tenant import set_tenant_context
 from backend.app.models.operation import FlashOperation
 
 router = APIRouter()
@@ -25,8 +27,12 @@ async def stream_operation(
     except HTTPException as exc:
         raise HTTPException(401, "invalid stream token") from exc
 
+    tenant_id = claims.get("tenant_id")
+    if tenant_id is None:
+        raise HTTPException(403, "user is not assigned to a tenant")
+    set_tenant_context(db, tenant_id)
     operation = db.query(FlashOperation).filter_by(
-        id=op_id, tenant_id=claims.get("tenant_id")
+        id=op_id, tenant_id=tenant_id
     ).first()
     if operation is None:
         raise HTTPException(404, "operation not found")
@@ -45,7 +51,16 @@ async def stream_operation(
                     data = message["data"]
                     if isinstance(data, bytes):
                         data = data.decode("utf-8")
-                    yield {"event": "progress", "data": data}
+                    try:
+                        payload = json.loads(data)
+                    except (TypeError, ValueError):
+                        payload = {"raw": data}
+                    event = "progress"
+                    if payload.get("step") == "done":
+                        event = "done"
+                    elif payload.get("error"):
+                        event = "failed"
+                    yield {"event": event, "data": payload}
         finally:
             await pubsub.unsubscribe(channel)
             await pubsub.aclose()

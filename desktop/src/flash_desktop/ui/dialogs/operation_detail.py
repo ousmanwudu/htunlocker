@@ -107,7 +107,7 @@ class OperationDetailDialog(QDialog):
         self.status_label.setStyleSheet(
             f"color: {self._status_color(status)}; font-weight: bold;")
         self.resume_btn.setEnabled(status in ("failed", "timeout"))
-        self.cancel_btn.setEnabled(status in ("running", "pending"))
+        self.cancel_btn.setEnabled(status == "pending")
 
     def _status_color(self, status: str) -> str:
         return {

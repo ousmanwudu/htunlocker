@@ -8,11 +8,11 @@ class Notifier:
     Qt's platform integration; on macOS/Windows it uses the native
     notification center.
     """
-    def __init__(self):
+    def __init__(self, app_name: str = ""):
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(QApplication.instance())
-            self.tray.setToolTip("Flash Platform")
+            self.tray.setToolTip(app_name)
             self.tray.show()
 
     def notify(self, title: str, message: str,

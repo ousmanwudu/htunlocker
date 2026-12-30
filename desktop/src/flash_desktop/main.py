@@ -10,12 +10,13 @@ from flash_desktop.ui.theme import APP_QSS
 
 
 def main() -> int:
+    startup_config = Config()
     app = QApplication(sys.argv)
-    app.setApplicationName("HT Unlocker")
-    app.setOrganizationName("FlashPlatform")
+    app.setApplicationName(startup_config.app_name)
+    app.setOrganizationName(startup_config.app_name)
     app.setStyleSheet(APP_QSS)
 
-    config = Config()
+    config = startup_config
     client = ApiClient(config)
 
     if not client.restore():

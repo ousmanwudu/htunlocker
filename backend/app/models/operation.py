@@ -138,6 +138,7 @@ class ApiKey(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     key_prefix: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    tenant_id: Mapped[int | None] = mapped_column(Integer)
     scopes: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

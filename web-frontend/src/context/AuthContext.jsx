@@ -1,12 +1,17 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api/client.js';
-
-const Ctx = createContext(null);
+import { AuthContext } from './auth.js';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
-    const raw = localStorage.getItem('user');
-    return raw ? JSON.parse(raw) : null;
+    try {
+      const raw = localStorage.getItem('user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      localStorage.removeItem('user');
+      localStorage.removeItem('token');
+      return null;
+    }
   });
 
   const login = async (username, password) => {
@@ -26,10 +31,8 @@ export function AuthProvider({ children }) {
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
 
   return (
-    <Ctx.Provider value={{ user, login, logout, isAdmin }}>
+    <AuthContext.Provider value={{ user, login, logout, isAdmin }}>
       {children}
-    </Ctx.Provider>
+    </AuthContext.Provider>
   );
 }
-
-export const useAuth = () => useContext(Ctx);

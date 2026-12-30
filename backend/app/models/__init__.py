@@ -1,7 +1,10 @@
 from backend.app.models.device import Chipset, Device
 from backend.app.models.firmware import (
+    AvbVerification,
     FileObject,
     Firmware,
+    FirmwarePartition,
+    FirmwareVerification,
     MtkFirmwareDetails,
     QcomFirmwareDetails,
     SpdFirmwareDetails,
@@ -20,7 +23,10 @@ __all__ = [
     "Chipset",
     "Device",
     "FileObject",
+    "AvbVerification",
     "Firmware",
+    "FirmwarePartition",
+    "FirmwareVerification",
     "MtkFirmwareDetails",
     "SpdFirmwareDetails",
     "QcomFirmwareDetails",

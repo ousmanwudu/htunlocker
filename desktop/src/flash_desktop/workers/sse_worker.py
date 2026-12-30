@@ -33,7 +33,7 @@ class SseWorker(QThread):
                     if "id" in ev:
                         self._last_event_id = ev["id"]
                     self.event.emit(ev)
-                    if ev.get("event") == "done":
+                    if ev.get("event") in {"done", "failed", "cancelled"}:
                         self.finished.emit()
                         return
                 self.finished.emit()

@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from backend.app.config import settings
 from backend.app.routers import (
     auth as auth_router,
     devices as devices_router,
@@ -11,7 +12,7 @@ from backend.app.routers import (
 )
 from backend.app.ws import router as ws_router
 
-app = FastAPI(title="HT Unlocker API")
+app = FastAPI(title=settings.APP_NAME)
 
 for router in (
     auth_router.router,
@@ -22,7 +23,7 @@ for router in (
 ):
     app.include_router(router, prefix="/api/v1")
 
-app.include_router(ws_router)
+app.include_router(ws_router, prefix="/api/v1")
 
 
 @app.get("/health")

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { io } from 'socket.io-client';
-import { useAuth } from '../../context/AuthContext.jsx';
+import { useAuth } from '../../context/auth.js';
+import { appConfig } from '../../config/app.js';
 
 export default function CustomerDashboard() {
   const { user } = useAuth();
@@ -10,7 +11,7 @@ export default function CustomerDashboard() {
   useEffect(() => {
     api.get('/operations/mine').then(r => setOps(r.data)).catch(()=>{});
 
-    const socket = io('/', { auth: { userId: user.id } });
+    const socket = io(appConfig.socketUrl || undefined, { auth: { token: localStorage.getItem('token') } });
     socket.on('operation:update', (p) => setOps(prev => [p, ...prev]));
     socket.on('operation:progress', (p) => {
       setOps(prev => prev.map(o => o.id === p.operationId ? { ...o, progress_pct: p.progressPct } : o));

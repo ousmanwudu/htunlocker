@@ -1,8 +1,21 @@
 from platformdirs import user_config_dir, user_cache_dir
 from pathlib import Path
 import json
+import os
+
+from dotenv import load_dotenv
 
 APP_NAME = "flash-desktop"
+DESKTOP_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(DESKTOP_DIR / ".env")
+load_dotenv(DESKTOP_DIR.parent / ".env")
+
+
+def _required_env(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"{name} must be set in .env")
+    return value
 
 class Config:
     def __init__(self):
@@ -33,12 +46,23 @@ class Config:
 
     @property
     def api_base(self) -> str:
-        return self._data.get("api_base", "http://127.0.0.1:8000/api/v1")
+        api_base = self._data.get("api_base") or os.getenv("FLASH_API_BASE")
+        if not api_base:
+            raise RuntimeError("FLASH_API_BASE must be set in .env")
+        return api_base
 
     @api_base.setter
     def api_base(self, v: str):
         self._data["api_base"] = v.rstrip("/")
         self.save()
+
+    @property
+    def app_name(self) -> str:
+        return _required_env("FLASH_APP_NAME")
+
+    @property
+    def app_version(self) -> str:
+        return _required_env("FLASH_APP_VERSION")
 
     @property
     def temp_dir(self) -> Path:

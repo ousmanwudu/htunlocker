@@ -13,14 +13,14 @@ class LoginDialog(QDialog):
         super().__init__()
         self.config = config
         self.client = client
-        self.setWindowTitle("Sign in · HT Unlocker")
+        self.setWindowTitle(f"Sign in · {config.app_name}")
         self.setMinimumWidth(430)
         self.setMinimumHeight(520)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(48, 42, 48, 42)
         layout.setSpacing(12)
-        brand = QLabel("HT UNLOCKER")
+        brand = QLabel(config.app_name.upper())
         brand.setAlignment(Qt.AlignCenter)
         brand.setStyleSheet("color: #4444b8; font-size: 18pt; font-weight: 700;")
         title = QLabel("Welcome back")

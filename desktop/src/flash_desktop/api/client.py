@@ -28,6 +28,10 @@ class ApiClient:
         TokenStore(username).save(self._access, self._refresh)
         return data
 
+    def set_api_base(self, api_base: str) -> None:
+        self.config.api_base = api_base
+        self._http.base_url = api_base
+
     def restore(self) -> bool:
         """Try to restore tokens from keyring; returns True if present."""
         # Load any saved username from config

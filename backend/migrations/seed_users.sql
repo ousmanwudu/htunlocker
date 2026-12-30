@@ -1,7 +1,8 @@
 -- ============================================================================
 -- Seed Data: Users (PostgreSQL)
 -- ============================================================================
--- Password hashes are bcrypt hashes for the password "password123"
+-- Development-only seed. Generate hashes from SEED_USER_PASSWORD before
+-- applying this migration; never commit a plaintext seed password.
 -- ============================================================================
 
 INSERT INTO users (username, email, password_hash, role, is_active, created_at) VALUES
@@ -34,6 +35,10 @@ ON CONFLICT (username) DO UPDATE SET
     role = EXCLUDED.role,
     is_active = EXCLUDED.is_active,
     created_at = EXCLUDED.created_at;
+
+UPDATE users
+SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+WHERE tenant_id IS NULL;
 
 -- ============================================================================
 -- End of Seed Data: Users

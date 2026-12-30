@@ -1,6 +1,7 @@
 import logging, json
 from datetime import datetime
 from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.app.celery_app import celery
@@ -31,18 +32,52 @@ def _set_progress(db: Session, op: Op, pct: int, step: str):
 @celery.task(bind=True, name="flash.write")
 def flash_write_task(self, operation_id: int, firmware_id: int,
                      partition: str, image_path: str,
-                     resume: bool = False):
+                     resume: bool = False, tenant_id: int | None = None):
     db = SessionLocal()
-    op = db.query(Op).get(operation_id)
-    fw = db.query(Firmware).get(firmware_id)
+    if tenant_id is None:
+        db.close()
+        return {"status": "failed", "error": "tenant_id is required"}
+    db.execute(
+        text("SELECT set_config('app.tenant_id', :tid, false)"),
+        {"tid": str(tenant_id)},
+    )
+    db.commit()
+    claimed = db.query(Op).filter_by(
+        id=operation_id,
+        tenant_id=tenant_id,
+        status=OperationStatus.pending,
+    ).update(
+        {
+            "status": OperationStatus.running,
+            "celery_task_id": self.request.id,
+            "worker_id": self.request.hostname,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+    if claimed != 1:
+        current = db.query(Op).filter_by(
+            id=operation_id, tenant_id=tenant_id
+        ).first()
+        db.execute(text("RESET app.tenant_id"))
+        db.commit()
+        db.close()
+        return {"status": current.status if current else "failed"}
 
-    if not op or not fw:
+    op = db.query(Op).filter_by(id=operation_id, tenant_id=tenant_id).first()
+    fw = db.query(Firmware).filter_by(
+        id=firmware_id, tenant_id=tenant_id
+    ).first()
+    if op is None or fw is None:
+        if op is not None:
+            op.status = OperationStatus.failed
+            op.error_message = "firmware not found for tenant"
+            db.commit()
+        db.execute(text("RESET app.tenant_id"))
+        db.commit()
         db.close()
         return {"status": "failed", "error": "operation or firmware not found"}
 
-    op.celery_task_id = self.request.id
-    op.worker_id = self.request.hostname
-    op.status = OperationStatus.running
     partition_row = db.query(FlashOperationPartition).filter_by(
         operation_id=operation_id, partition_name=partition
     ).first()
@@ -113,4 +148,7 @@ def flash_write_task(self, operation_id: int, firmware_id: int,
                 engine.close()
             except Exception:
                 pass
+        db.rollback()
+        db.execute(text("RESET app.tenant_id"))
+        db.commit()
         db.close()

@@ -16,9 +16,21 @@ import contactRoutes from './routes/contact.routes.js';
 
 dotenv.config();
 
+const appName = process.env.APP_NAME;
+const port = process.env.PORT;
+if (!appName) {
+  throw new Error('APP_NAME must be set in .env');
+}
+if (!port) {
+  throw new Error('PORT must be set in .env');
+}
+
 const app = express();
 const server = http.createServer(app);
-const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+const corsOrigin = process.env.CORS_ORIGIN;
+if (!corsOrigin) {
+  throw new Error('CORS_ORIGIN must be set in .env');
+}
 const io = new Server(server, {
   cors: { origin: corsOrigin, credentials: true },
 });
@@ -26,7 +38,7 @@ const io = new Server(server, {
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 
-app.get('/health', (_, res) => res.json({ ok: true, ts: Date.now() }));
+app.get('/health', (_, res) => res.json({ ok: true, app: appName, ts: Date.now() }));
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/orders', orderRoutes);
@@ -38,5 +50,4 @@ app.use('/api/contact', contactRoutes);
 
 initSocket(io);
 
-const PORT = process.env.PORT || 4000;
-server.listen(PORT, () => console.log(`🚀 API + WS on :${PORT}`));
+server.listen(port, () => console.log(`🚀 ${appName} API + WS on :${port}`));

@@ -1,5 +1,5 @@
-# engines/mtk/adapter.py
-# Copyright (C) 2026 Your Name/Company
+
+# Copyright (C) 2026 ohwam/Htunlocker
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by

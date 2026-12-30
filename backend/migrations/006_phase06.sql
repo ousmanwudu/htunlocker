@@ -21,9 +21,18 @@ ALTER TABLE api_keys       ADD COLUMN tenant_id INTEGER REFERENCES tenants(id);
 -- Backfill: assign all existing rows to a default tenant
 INSERT INTO tenants (name, slug) VALUES ('default', 'default')
     ON CONFLICT DO NOTHING;
-UPDATE users SET tenant_id = 1 WHERE tenant_id IS NULL;
-UPDATE firmwares SET tenant_id = 1 WHERE tenant_id IS NULL;
--- ... same for files, devices, flash_operations, api_keys
+UPDATE users SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
+UPDATE firmwares SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
+UPDATE files SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
+UPDATE devices SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
+UPDATE flash_operations SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
+UPDATE api_keys SET tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+    WHERE tenant_id IS NULL;
 
 ALTER TABLE firmwares ALTER COLUMN tenant_id SET NOT NULL;
 ALTER TABLE flash_operations ALTER COLUMN tenant_id SET NOT NULL;

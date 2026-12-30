@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { io } from 'socket.io-client';
-import { useAuth } from '../../context/AuthContext.jsx';
+import { useAuth } from '../../context/auth.js';
+import { appConfig } from '../../config/app.js';
 
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -22,9 +23,7 @@ export default function AdminDashboard() {
       setStats(s);
     }).catch(()=>{});
 
-    const socket = io('/', {
-      auth: { role: user.role, userId: user.id },
-    });
+    const socket = io(appConfig.socketUrl || undefined, { auth: { token: localStorage.getItem('token') } });
     socket.on('operation:update', (p) => setOps(prev => [p, ...prev].slice(0, 200)));
     socket.on('operation:progress', (p) => {
       setOps(prev => prev.map(o => o.id === p.operationId ? { ...o, progress_pct: p.progressPct } : o));

@@ -8,6 +8,7 @@ dependencies = [
     "keyring>=25",
     "pyusb>=1.2",
     "platformdirs>=4",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]

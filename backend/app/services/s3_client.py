@@ -44,7 +44,6 @@ def generate_presigned_url(
 
 # s3_client = boto3.client(
 #     "s3",
-#     endpoint_url="http://localhost:9000",      # MinIO
 #     aws_access_key_id="minioadmin",
 #     aws_secret_access_key="minioadmin",
 #     config=Config(signature_version="s3v4", region_name="us-east-1"),

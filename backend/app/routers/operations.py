@@ -1,15 +1,16 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Body
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from backend.app.database import get_db
+from backend.app.deps import get_current_user, get_tenant_db
 from backend.app.models import (
     FlashOperation, FlashOperationPartition, OperationStatus, Firmware,
     Chipset, Device,
 )
 from backend.app.tasks import flash_write_task
 from backend.app.tasks.resume import reset_failed_partitions
-from backend.app.deps import get_current_user
+from backend.app.celery_app import celery
 from backend.app.models.operation import User
 
 router = APIRouter(prefix="/operations")
@@ -35,13 +36,13 @@ class LocalReportBody(BaseModel):
 def enqueue_flash(
     body: FlashWriteBody,
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_tenant_db),
     user: User = Depends(get_current_user),
 ):
     # 1. Idempotency: return existing operation if key already used
     if idempotency_key:
         existing = db.query(FlashOperation).filter_by(
-            idempotency_key=idempotency_key
+            idempotency_key=idempotency_key, tenant_id=user.tenant_id
         ).first()
         if existing:
             return {
@@ -50,7 +51,9 @@ def enqueue_flash(
                 "idempotent_replay": True,
             }
 
-    fw = db.query(Firmware).get(body.firmware_id)
+    fw = db.query(Firmware).filter_by(
+        id=body.firmware_id, tenant_id=user.tenant_id
+    ).first()
     if not fw:
         raise HTTPException(404, "firmware not found")
     chip = db.query(Chipset).get(fw.chipset_id)
@@ -86,7 +89,7 @@ def enqueue_flash(
         db.rollback()
         existing = (
             db.query(FlashOperation)
-            .filter_by(idempotency_key=idempotency_key)
+            .filter_by(idempotency_key=idempotency_key, tenant_id=user.tenant_id)
             .first()
         )
         if existing:
@@ -98,13 +101,15 @@ def enqueue_flash(
         raise
 
     db.refresh(op)
-    task = flash_write_task.delay(op.id, fw.id, body.partition, body.image_path)
+    task = flash_write_task.delay(
+        op.id, fw.id, body.partition, body.image_path, tenant_id=user.tenant_id
+    )
     op.celery_task_id = task.id
     db.commit()
     return {"operation_id": op.id, "task_id": task.id, "status": "pending"}
 
 @router.get("/{op_id}/partitions")
-def get_operation_partitions(op_id: int, db: Session = Depends(get_db),
+def get_operation_partitions(op_id: int, db: Session = Depends(get_tenant_db),
                              user: User = Depends(get_current_user)):
     op = db.query(FlashOperation).filter_by(
         id=op_id, tenant_id=user.tenant_id
@@ -133,7 +138,7 @@ def get_operation_partitions(op_id: int, db: Session = Depends(get_db),
     ]
 
 @router.get("/list")
-def list_operations(limit: int = 50, db: Session = Depends(get_db),
+def list_operations(limit: int = 50, db: Session = Depends(get_tenant_db),
                     user: User = Depends(get_current_user)):
     ops = (
         db.query(FlashOperation).filter_by(tenant_id=user.tenant_id)
@@ -157,7 +162,7 @@ def list_operations(limit: int = 50, db: Session = Depends(get_db),
 
 
 @router.get("/{op_id}")
-def get_operation(op_id: int, db: Session = Depends(get_db),
+def get_operation(op_id: int, db: Session = Depends(get_tenant_db),
                   user: User = Depends(get_current_user)):
     op = db.query(FlashOperation).filter_by(
         id=op_id, tenant_id=user.tenant_id
@@ -178,7 +183,7 @@ def get_operation(op_id: int, db: Session = Depends(get_db),
 
 
 @router.post("/{op_id}/resume")
-def resume_operation(op_id: int, db: Session = Depends(get_db),
+def resume_operation(op_id: int, db: Session = Depends(get_tenant_db),
                      user: User = Depends(get_current_user)):
     op = db.query(FlashOperation).filter_by(
         id=op_id, tenant_id=user.tenant_id
@@ -195,14 +200,57 @@ def resume_operation(op_id: int, db: Session = Depends(get_db),
     reset_failed_partitions(db, op_id)
     db.commit()
     task = flash_write_task.delay(
-        op.id, op.firmware_id, op.partition_name, image_path, resume=True)
+        op.id, op.firmware_id, op.partition_name, image_path,
+        resume=True, tenant_id=user.tenant_id,
+    )
     op.celery_task_id = task.id
     db.commit()
     return {"operation_id": op.id, "status": "pending"}
 
 
+@router.post("/{op_id}/cancel")
+def cancel_operation(op_id: int, db: Session = Depends(get_tenant_db),
+                     user: User = Depends(get_current_user)):
+    op = db.query(FlashOperation).filter_by(
+        id=op_id, tenant_id=user.tenant_id
+    ).first()
+    if op is None:
+        raise HTTPException(404, "operation not found")
+    if op.status == OperationStatus.cancelled:
+        return {"operation_id": op.id, "status": "cancelled"}
+    if op.status != OperationStatus.pending:
+        raise HTTPException(
+            409,
+            "Only queued operations can be cancelled safely; an active partition write must finish.",
+        )
+
+    finished_at = datetime.now(timezone.utc)
+    task_id = op.celery_task_id
+    updated = db.query(FlashOperation).filter_by(
+        id=op_id,
+        tenant_id=user.tenant_id,
+        status=OperationStatus.pending,
+    ).update(
+        {"status": OperationStatus.cancelled, "finished_at": finished_at},
+        synchronize_session=False,
+    )
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(409, "operation started before cancellation completed")
+    db.query(FlashOperationPartition).filter_by(
+        operation_id=op_id, status="pending"
+    ).update(
+        {"status": "cancelled", "finished_at": finished_at},
+        synchronize_session=False,
+    )
+    db.commit()
+    if task_id:
+        celery.control.revoke(task_id, terminate=False)
+    return {"operation_id": op.id, "status": "cancelled"}
+
+
 @router.post("/local-report")
-def local_report(body: LocalReportBody, db: Session = Depends(get_db),
+def local_report(body: LocalReportBody, db: Session = Depends(get_tenant_db),
                  user: User = Depends(get_current_user)):
     firmware = None
     if body.firmware_id is not None:

@@ -18,8 +18,19 @@ CREATE POLICY tenant_isolation_firmwares ON firmwares
     USING (tenant_id = current_setting('app.tenant_id', true)::int)
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::int);
 
--- Repeat for files, devices, flash_operations, api_keys
+CREATE POLICY tenant_isolation_files ON files
+    USING (tenant_id = current_setting('app.tenant_id', true)::int)
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::int);
+
+CREATE POLICY tenant_isolation_devices ON devices
+    USING (tenant_id = current_setting('app.tenant_id', true)::int)
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::int);
+
 CREATE POLICY tenant_isolation_operations ON flash_operations
+    USING (tenant_id = current_setting('app.tenant_id', true)::int)
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::int);
+
+CREATE POLICY tenant_isolation_api_keys ON api_keys
     USING (tenant_id = current_setting('app.tenant_id', true)::int)
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::int);
 

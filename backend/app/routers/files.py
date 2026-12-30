@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlalchemy.orm import Session
-from backend.app.database import get_db
+from backend.app.deps import get_tenant_db, get_current_user
 from backend.app.models import FileObject
 from backend.app.services.ingest import ingest_file
 from backend.app.services.s3_client import generate_presigned_url
-from backend.app.deps import get_current_user
 from backend.app.models.operation import User
 
 router = APIRouter(prefix="/files")
@@ -14,7 +13,7 @@ router = APIRouter(prefix="/files")
 async def upload_file(
     file: UploadFile = File(...),
     kind: str = "image",
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_tenant_db),
     user: User = Depends(get_current_user),
 ):
     row = ingest_file(db, file, kind, tenant_id=user.tenant_id)
@@ -31,7 +30,7 @@ async def upload_file(
 
 
 @router.get("/{file_id}")
-def get_file(file_id: str, db: Session = Depends(get_db),
+def get_file(file_id: str, db: Session = Depends(get_tenant_db),
              user: User = Depends(get_current_user)):
     row = db.query(FileObject).filter_by(
         id=file_id, tenant_id=user.tenant_id

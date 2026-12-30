@@ -1,13 +1,13 @@
 """Flash tab: download firmware package, scan USB, select partitions, and flash locally."""
 
-import os, re, shutil, tempfile
+import re, shutil, tempfile
 from pathlib import Path
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton,
-    QLabel, QFileDialog, QListWidget, QListWidgetItem, QMessageBox,
-    QGroupBox, QCheckBox
+    QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QGroupBox, QCheckBox, QFrame
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt
 from flash_desktop.api.client import ApiClient
 from flash_desktop.api.endpoints import Endpoints
 from flash_desktop.workers.api_worker import run_async
@@ -36,67 +36,182 @@ class FlashTab(QWidget):
         self._selected_partitions: list[str] = []
         self._firmware_details: dict = {}
 
-        layout = QVBoxLayout(self)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(12)
 
-        # --- Firmware selector ---
-        fw_box = QGroupBox("1. Firmware")
-        fw_layout = QHBoxLayout(fw_box)
+        self.config_panel = QFrame()
+        self.config_panel.setObjectName("toolPanel")
+        self.config_panel.setMinimumWidth(250)
+        self.config_panel.setMaximumWidth(300)
+        config_layout = QVBoxLayout(self.config_panel)
+        config_layout.setContentsMargins(14, 14, 14, 14)
+        config_layout.setSpacing(10)
+        config_heading = QLabel("Configuration")
+        config_heading.setObjectName("panelHeading")
+        config_layout.addWidget(config_heading)
+
+        self.work_panel = QFrame()
+        self.work_panel.setObjectName("toolPanel")
+        work_layout = QVBoxLayout(self.work_panel)
+        work_layout.setContentsMargins(16, 14, 16, 14)
+        work_layout.setSpacing(10)
+        work_heading = QLabel("Flash workspace")
+        work_heading.setObjectName("panelHeading")
+        work_layout.addWidget(work_heading)
+
+        self.feedback_panel = QFrame()
+        self.feedback_panel.setObjectName("toolPanel")
+        self.feedback_panel.setMinimumWidth(270)
+        self.feedback_panel.setMaximumWidth(320)
+        feedback_layout = QVBoxLayout(self.feedback_panel)
+        feedback_layout.setContentsMargins(14, 14, 14, 14)
+        feedback_layout.setSpacing(10)
+        feedback_heading = QLabel("Device & job status")
+        feedback_heading.setObjectName("panelHeading")
+        feedback_layout.addWidget(feedback_heading)
+        layout.addWidget(self.config_panel)
+        layout.addWidget(self.work_panel, 1)
+        layout.addWidget(self.feedback_panel)
+
+        # --- Device and firmware selectors ---
+        fw_box = QGroupBox("Device profile")
+        fw_layout = QVBoxLayout(fw_box)
+        fw_layout.setSpacing(8)
+        self.chipset_combo = QComboBox()
+        self.chipset_combo.addItem("All chipsets / SoCs")
+        self.chipset_combo.currentIndexChanged.connect(
+            self._on_chipset_changed)
         self.fw_combo = QComboBox()
+        self.fw_combo.setMinimumWidth(0)
         self.fw_combo.currentIndexChanged.connect(self._on_firmware_changed)
+        fw_layout.addWidget(QLabel("Chipset / SoC"))
+        fw_layout.addWidget(self.chipset_combo)
+        fw_layout.addWidget(QLabel("Model / firmware package"))
+        fw_layout.addWidget(self.fw_combo)
         self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.clicked.connect(self.load_firmwares)
         self.download_btn = QPushButton("Download package")
         self.download_btn.clicked.connect(self._on_download_package)
         self.download_btn.setEnabled(False)
-        fw_layout.addWidget(self.fw_combo, 1)
-        fw_layout.addWidget(self.refresh_btn)
-        fw_layout.addWidget(self.download_btn)
-        layout.addWidget(fw_box)
+        fw_layout.addWidget(self.fw_combo)
+        firmware_buttons = QHBoxLayout()
+        firmware_buttons.addWidget(self.refresh_btn)
+        firmware_buttons.addWidget(self.download_btn, 1)
+        fw_layout.addLayout(firmware_buttons)
+        config_layout.addWidget(fw_box)
+
+        files_box = QGroupBox("Package files")
+        files_layout = QVBoxLayout(files_box)
+        self.package_files = QLabel("Download a package to inspect its files.")
+        self.package_files.setObjectName("mutedLabel")
+        self.package_files.setWordWrap(True)
+        files_layout.addWidget(self.package_files)
+        config_layout.addWidget(files_box)
 
         # --- Device ---
-        dev_box = QGroupBox("2. Device")
-        dev_layout = QHBoxLayout(dev_box)
+        dev_box = QGroupBox("Connection")
+        dev_layout = QVBoxLayout(dev_box)
+        dev_layout.setSpacing(8)
         self.device_label = QLabel("Not connected")
+        self.device_label.setWordWrap(True)
         self.scan_btn = QPushButton("Scan USB")
         self.scan_btn.clicked.connect(self._on_scan)
-        dev_layout.addWidget(self.device_label, 1)
         dev_layout.addWidget(self.scan_btn)
-        layout.addWidget(dev_box)
+        dev_layout.addWidget(self.device_label)
+        config_layout.addWidget(dev_box)
+        config_layout.addStretch(1)
 
         # --- Partitions ---
-        part_box = QGroupBox("3. Partitions")
+        part_box = QGroupBox("Partitions")
         part_layout = QVBoxLayout(part_box)
         self.part_list = QListWidget()
-        self.part_list.setSelectionMode(QListWidget.MultiSelection)
+        self.part_list.setSelectionMode(QListWidget.NoSelection)
+        self.part_list.itemChanged.connect(self._on_partition_changed)
         self.all_check = QCheckBox("Select all partitions (dangerous)")
+        self.all_check.setTristate(True)
         self.all_check.stateChanged.connect(self._on_all_check)
         part_layout.addWidget(self.part_list)
         part_layout.addWidget(self.all_check)
-        layout.addWidget(part_box, 1)
+        work_layout.addWidget(part_box, 1)
 
         # --- Progress ---
-        prog_box = QGroupBox("4. Progress")
+        prog_box = QGroupBox("Operation")
         prog_layout = QVBoxLayout(prog_box)
         self.progress_card = ProgressCard()
         self.flash_btn = QPushButton("Flash selected partitions")
         self.flash_btn.setEnabled(False)
         self.flash_btn.clicked.connect(self._on_flash)
-        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn = QPushButton("Stop after current partition")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel)
         prog_layout.addWidget(self.progress_card)
         btns = QHBoxLayout()
+        self.flash_btn.setObjectName("primaryButton")
+        self.cancel_btn.setObjectName("dangerButton")
         btns.addWidget(self.flash_btn)
         btns.addWidget(self.cancel_btn)
         prog_layout.addLayout(btns)
-        layout.addWidget(prog_box)
+        work_layout.addWidget(prog_box)
+
+        account_box = QFrame()
+        account_box.setObjectName("contentCard")
+        account_layout = QVBoxLayout(account_box)
+        account_layout.setContentsMargins(12, 10, 12, 10)
+        account_layout.setSpacing(3)
+        account_title = QLabel("Account")
+        account_title.setObjectName("sectionLabel")
+        self.account_name = QLabel(
+            getattr(self.client, "_username", None) or "Loading account…")
+        self.account_name.setStyleSheet("font-weight: 700;")
+        self.account_role = QLabel("Checking access…")
+        self.account_role.setObjectName("mutedLabel")
+        account_layout.addWidget(account_title)
+        account_layout.addWidget(self.account_name)
+        account_layout.addWidget(self.account_role)
+        feedback_layout.addWidget(account_box)
+
+        self.connection_status = QLabel("●  No device detected")
+        self.connection_status.setObjectName("statusWarning")
+        feedback_layout.addWidget(self.connection_status)
+        self.job_summary = QLabel("Ready when you are\n\nSelect a firmware package, download its files, then choose the partitions to write.")
+        self.job_summary.setObjectName("jobSummary")
+        self.job_summary.setWordWrap(True)
+        feedback_layout.addWidget(self.job_summary)
+        log_title = QLabel("Live activity")
+        log_title.setObjectName("sectionLabel")
+        feedback_layout.addWidget(log_title)
+        self.activity_log = QListWidget()
+        self.activity_log.setObjectName("activityLog")
+        self.activity_log.addItem("Waiting for a device scan…")
+        feedback_layout.addWidget(self.activity_log, 1)
 
         self._flash_worker: FlashWorker | None = None
         self._sse_worker: SseWorker | None = None
+        self._syncing_partitions = False
+        self._last_progress_step = ""
+        self.load_firmwares()
+        run_async(
+            self.endpoints.me,
+            self._on_account_loaded,
+            on_error=lambda _message: self.account_role.setText(
+                "Account details unavailable"))
+
+    def detach_workspace_panels(self):
+        """Return the persistent side panels and center workspace to the app shell."""
+        panels = (self.config_panel, self.work_panel, self.feedback_panel)
+        for panel in panels:
+            self.layout().removeWidget(panel)
+            panel.setParent(None)
+        return panels
 
     # ---- firmware loading ----
     def load_firmwares(self):
         self.fw_combo.clear()
+        self.fw_combo.addItem("Loading firmware packages…", None)
+        self.fw_combo.setEnabled(False)
+        self.chipset_combo.setEnabled(False)
+        self.refresh_btn.setEnabled(False)
         self.firmware_list = []
 
         def do():
@@ -104,26 +219,72 @@ class FlashTab(QWidget):
 
         def on_done(items):
             self.firmware_list = items
-            for f in items:
-                self.fw_combo.addItem(
-                    f"{f.get('name')} ({f.get('chipset','?')})", f.get("id"))
+            chipsets = sorted({
+                f.get("chipset", "").strip() for f in items
+                if f.get("chipset")
+            })
+            self.chipset_combo.blockSignals(True)
+            self.chipset_combo.clear()
+            self.chipset_combo.addItem("All chipsets / SoCs")
+            self.chipset_combo.addItems(chipsets)
+            self.chipset_combo.blockSignals(False)
+            self._populate_firmware_models()
+            self.fw_combo.setEnabled(True)
+            self.chipset_combo.setEnabled(True)
+            self.refresh_btn.setEnabled(True)
 
-        run_async(do, on_done,
-                  on_error=lambda m: QMessageBox.warning(self, "Error", m))
+        def on_error(message):
+            self.fw_combo.clear()
+            self.fw_combo.addItem("Could not load firmware packages", None)
+            self.fw_combo.setEnabled(True)
+            self.chipset_combo.setEnabled(True)
+            self.refresh_btn.setEnabled(True)
+            self._log_activity(f"Firmware list unavailable: {message}")
+
+        run_async(do, on_done, on_error=on_error)
+
+    def _populate_firmware_models(self):
+        chipset = self.chipset_combo.currentText()
+        items = self.firmware_list
+        if chipset != "All chipsets / SoCs":
+            items = [f for f in items if f.get("chipset") == chipset]
+        self.fw_combo.blockSignals(True)
+        self.fw_combo.clear()
+        self.fw_combo.addItem(
+            "Select a model / package…" if items else "No matching packages",
+            None)
+        for firmware in items:
+            self.fw_combo.addItem(
+                f"{firmware.get('name', 'Unnamed')} · {firmware.get('chipset', '?')}",
+                firmware.get("id"))
+        self.fw_combo.blockSignals(False)
+        self._on_firmware_changed(self.fw_combo.currentIndex())
+
+    def _on_chipset_changed(self, _index):
+        if self.firmware_list:
+            self._populate_firmware_models()
+
+    def _on_account_loaded(self, account):
+        self.account_name.setText(account.get("username") or "Account")
+        role = account.get("role") or "User"
+        state = "Active" if account.get("is_active", True) else "Inactive"
+        self.account_role.setText(f"{role.title()} · {state}")
 
     def _on_firmware_changed(self, _idx):
         fid = self.fw_combo.currentData()
+        self.selected_firmware = None
+        self.part_list.clear()
+        self.partition_images.clear()
+        self._cleanup_package_dir()
+        self.package_files.setText("Download a package to inspect its files.")
+        self.all_check.setCheckState(Qt.Unchecked)
+        self.flash_btn.setEnabled(False)
         if fid is None:
             self.download_btn.setEnabled(False)
             return
         self.download_btn.setEnabled(True)
         self.selected_firmware = next(
             (f for f in self.firmware_list if f.get("id") == fid), None)
-        self.part_list.clear()
-        self.partition_images.clear()
-        self._cleanup_package_dir()
-        self.all_check.setChecked(False)
-        self.flash_btn.setEnabled(False)
 
     # ---- download package ----
     def _on_download_package(self):
@@ -193,6 +354,12 @@ class FlashTab(QWidget):
             self.partition_images = result["images"]
             self._firmware_details = result["details"]
             self.progress_card.set_title("Package ready")
+            file_names = [Path(path).name for path in result["images"].values()]
+            self.package_files.setText("\n".join(file_names) or "No files found")
+            self.job_summary.setText(
+                f"Firmware ready\n{fw.get('name', 'Selected package')}\n\n"
+                f"{len(result['images'])} files available")
+            self._log_activity("Firmware package downloaded")
             self.part_list.clear()
             support_files = {
                 "scatter", "da", "preloader", "fdl1", "fdl2", "pac",
@@ -207,7 +374,10 @@ class FlashTab(QWidget):
                     if name not in support_files
                 ]
             for pname in dict.fromkeys(name for name in partition_names if name in self.partition_images):
-                self.part_list.addItem(pname)
+                item = QListWidgetItem(pname)
+                item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Unchecked)
+                self.part_list.addItem(item)
             self.flash_btn.setEnabled(self.part_list.count() > 0)
             self.download_btn.setEnabled(True)
 
@@ -248,33 +418,72 @@ class FlashTab(QWidget):
     # ---- USB scan ----
     def _on_scan(self):
         self.device_label.setText("Scanning…")
+        self.connection_status.setText("●  Scanning USB")
+        self.connection_status.setObjectName("statusWarning")
+        self.connection_status.style().unpolish(self.connection_status)
+        self.connection_status.style().polish(self.connection_status)
+        self._log_activity("Scanning USB devices")
         worker = UsbScanWorker()
 
         def on_devices(devs):
             if not devs:
                 self.device_label.setText("No supported device found")
+                self.connection_status.setText("●  No device detected")
+                self._log_activity("No supported USB device found")
                 return
             lines = [f"{d['family']} / {d['mode']}" for d in devs]
             self.device_label.setText(" | ".join(lines))
+            self.connection_status.setText("●  Device detected")
+            self.connection_status.setObjectName("statusSuccess")
+            self.connection_status.style().unpolish(self.connection_status)
+            self.connection_status.style().polish(self.connection_status)
+            self._log_activity("Detected " + ", ".join(lines))
 
         worker.devices.connect(on_devices)
-        worker.error.connect(
-            lambda m: self.device_label.setText(f"Scan error: {m}"))
+        def on_error(message):
+            self.device_label.setText(f"Scan error: {message}")
+            self.connection_status.setText("●  Scan failed")
+            self._log_activity(f"USB scan failed: {message}")
+        worker.error.connect(on_error)
         worker.start()
         self._usb_worker = worker
 
     # ---- select all ----
     def _on_all_check(self, state):
-        if state == Qt.Checked:
-            self.part_list.selectAll()
+        if self._syncing_partitions:
+            return
+        checked = state == Qt.Checked
+        self._syncing_partitions = True
+        for row in range(self.part_list.count()):
+            self.part_list.item(row).setCheckState(
+                Qt.Checked if checked else Qt.Unchecked)
+        self._syncing_partitions = False
+
+    def _on_partition_changed(self, _item):
+        if self._syncing_partitions:
+            return
+        count = self.part_list.count()
+        checked = sum(
+            self.part_list.item(row).checkState() == Qt.Checked
+            for row in range(count))
+        self._syncing_partitions = True
+        if count and checked == count:
+            self.all_check.setCheckState(Qt.Checked)
+        elif checked:
+            self.all_check.setCheckState(Qt.PartiallyChecked)
         else:
-            self.part_list.clearSelection()
+            self.all_check.setCheckState(Qt.Unchecked)
+        self._syncing_partitions = False
 
     # ---- flash ----
     def _on_flash(self):
         if not self.selected_firmware:
             return
-        selected = [it.text() for it in self.part_list.selectedItems()]
+        selected = [
+            self.part_list.item(row).text()
+            for row in range(self.part_list.count())
+            if self.part_list.item(row).checkState() == Qt.Checked
+        ]
         if not selected:
             QMessageBox.information(self, "No partitions",
                                     "Select at least one partition.")
@@ -322,23 +531,38 @@ class FlashTab(QWidget):
         self._selected_partitions = selected
 
         self._flash_worker = FlashWorker(create_engine, fw_row, parts)
-        self._flash_worker.progress.connect(self.progress_card.set_progress)
+        self._flash_worker.progress.connect(self._on_flash_progress)
         self._flash_worker.finished.connect(self._on_flash_done)
         self._flash_worker.cancelled.connect(self._on_flash_cancelled)
         self.flash_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
+        self.fw_combo.setEnabled(False)
+        self.refresh_btn.setEnabled(False)
+        self.download_btn.setEnabled(False)
         self.progress_card.set_title("Flashing…")
+        self._last_progress_step = ""
+        self.job_summary.setText(
+            f"Flash in progress\n{len(selected)} partition(s) selected.")
+        self._log_activity("Flash operation started")
         self._flash_worker.start()
 
     def _on_flash_done(self, ok: bool, message: str, result: dict):
-        self.flash_btn.setEnabled(True)
+        self.flash_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
+        self.fw_combo.setEnabled(True)
+        self.refresh_btn.setEnabled(True)
+        self.download_btn.setEnabled(self.selected_firmware is not None)
         if ok:
             self.progress_card.set_title("Done")
             self.progress_card.set_progress(100, "complete")
+            self.job_summary.setText(
+                "Operation complete\nAll selected partitions were written successfully.")
+            self._log_activity("Flash operation completed")
             QMessageBox.information(self, "Success", "Flash completed.")
         else:
             self.progress_card.set_title("Failed")
+            self.job_summary.setText("Operation failed\nReview the error details and live activity.")
+            self._log_activity(f"Flash failed: {message}")
             QMessageBox.critical(self, "Flash failed", message)
 
         # Report to server for audit (best-effort)
@@ -354,6 +578,10 @@ class FlashTab(QWidget):
         except Exception:
             pass
         self._cleanup_package_dir()
+        self.part_list.clear()
+        self.all_check.setCheckState(Qt.Unchecked)
+        self.package_files.setText("Download a package to inspect its files.")
+        self.job_summary.setText(self.job_summary.text() + "\n\nDownload the package again before starting another flash.")
 
     def closeEvent(self, event):
         if self._flash_worker and self._flash_worker.isRunning():
@@ -372,8 +600,28 @@ class FlashTab(QWidget):
             self._flash_worker.cancel()
             self.cancel_btn.setEnabled(False)
 
+    def _on_flash_progress(self, percent: int, step: str):
+        self.progress_card.set_progress(percent, step)
+        if step != self._last_progress_step:
+            self._last_progress_step = step
+            self.job_summary.setText(f"Flash in progress\n{percent}% · {step}")
+            self._log_activity(f"{percent}%  {step}")
+
+    def _log_activity(self, message: str):
+        self.activity_log.addItem(message)
+        self.activity_log.scrollToBottom()
+
     def _on_flash_cancelled(self, reason: str):
         self.cancel_btn.setEnabled(False)
-        self.flash_btn.setEnabled(True)
+        self.flash_btn.setEnabled(False)
+        self.fw_combo.setEnabled(True)
+        self.refresh_btn.setEnabled(True)
+        self.download_btn.setEnabled(self.selected_firmware is not None)
         self.progress_card.set_title("Cancelled")
+        self._log_activity(f"Operation cancelled: {reason}")
         self._cleanup_package_dir()
+        self.part_list.clear()
+        self.all_check.setCheckState(Qt.Unchecked)
+        self.package_files.setText("Download a package to inspect its files.")
+        self.job_summary.setText(
+            "Operation cancelled\nDownload the package again before retrying.")

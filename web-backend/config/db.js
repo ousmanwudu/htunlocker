@@ -7,7 +7,7 @@ export const pool = new pg.Pool({
   max: 20,
 });
 
-// Helper that sets tenant context for RLS
+
 export async function withTenant(tenantId, fn) {
   const client = await pool.connect();
   try {

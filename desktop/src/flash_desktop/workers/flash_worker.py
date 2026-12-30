@@ -78,6 +78,11 @@ class FlashWorker(QThread):
             self.progress.emit(100, "done")
             self.finished.emit(True, "ok", {"written": written})
         except FlashCancelled as c:
+            if engine:
+                try:
+                    engine.reboot()
+                except Exception:
+                    pass
             self.cancelled.emit(str(c))
         except Exception as e:
             self.finished.emit(False, str(e), {})

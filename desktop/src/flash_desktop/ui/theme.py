@@ -1,15 +1,15 @@
 """Shared visual system for the desktop application."""
 
 COLORS = {
-    "navy": "#101828",
-    "ink": "#182230",
-    "muted": "#667085",
+    "navy": "#241044",
+    "ink": "#29213a",
+    "muted": "#766d85",
     "surface": "#ffffff",
-    "canvas": "#f5f7fb",
-    "line": "#e4e7ec",
-    "brand": "#5b5bd6",
-    "brand_dark": "#4444b8",
-    "brand_soft": "#eeefff",
+    "canvas": "#f5f3f8",
+    "line": "#e6e0ed",
+    "brand": "#6925c4",
+    "brand_dark": "#4d168f",
+    "brand_soft": "#f0e7fc",
     "success": "#039855",
     "success_soft": "#ecfdf3",
     "warning": "#dc6803",
@@ -37,7 +37,7 @@ QLabel#pageSubtitle {{
     font-size: 10pt;
 }}
 QFrame#sidebar {{
-    background: {COLORS["navy"]};
+    background: #38156d;
     border: none;
 }}
 QFrame#sidebar QLabel {{
@@ -67,12 +67,39 @@ QToolButton#navButton:hover {{
 }}
 QToolButton#navButton:checked {{
     color: white;
-    background: {COLORS["brand"]};
+    background: #6925c4;
+    border-left: 4px solid #ffd000;
 }}
 QFrame#topBar {{
-    background: {COLORS["surface"]};
+    background: #6925c4;
     border-bottom: 1px solid {COLORS["line"]};
 }}
+QFrame#topBar QLabel#pageTitle, QFrame#topBar QLabel#pageSubtitle {{ color: white; }}
+QToolButton#workflowButton {{
+    color: white; background: transparent; border: none;
+    border-radius: 0; padding: 7px 20px; font-weight: 700;
+}}
+QToolButton#workflowButton:hover {{ background: #7d3bdd; }}
+QToolButton#workflowButton:checked {{
+    color: #241044; background: #ffd000; border-radius: 5px;
+}}
+QToolButton#accountButton {{
+    color: #241044; background: #ffd000; border: none;
+    border-radius: 6px; padding: 8px 12px; font-weight: 700;
+}}
+QToolButton#accountButton:hover {{ background: #ffe04a; }}
+QFrame#toolPanel {{
+    background: {COLORS["surface"]}; border: 1px solid {COLORS["line"]};
+    border-radius: 10px;
+}}
+QLabel#panelHeading {{ color: #38156d; font-size: 13pt; font-weight: 700; }}
+QLabel#sectionLabel {{ color: {COLORS["muted"]}; font-weight: 700; }}
+QLabel#mutedLabel {{ color: {COLORS["muted"]}; }}
+QLabel#jobSummary {{ background: #f7f3fb; border: 1px solid {COLORS["line"]};
+    border-radius: 8px; padding: 12px; color: {COLORS["ink"]}; }}
+QLabel#statusWarning {{ color: #a15b00; background: #fff5db; border-radius: 7px; padding: 9px; font-weight: 700; }}
+QLabel#statusSuccess {{ color: #087443; background: #e8f8ef; border-radius: 7px; padding: 9px; font-weight: 700; }}
+QListWidget#activityLog {{ font-family: "Consolas", monospace; font-size: 9pt; }}
 QFrame#contentCard, QGroupBox {{
     background: {COLORS["surface"]};
     border: 1px solid {COLORS["line"]};
@@ -111,12 +138,12 @@ QPushButton:disabled {{
     border-color: #eaecf0;
 }}
 QPushButton#primaryButton {{
-    background: {COLORS["brand"]};
-    border-color: {COLORS["brand"]};
+    background: #6925c4;
+    border-color: #6925c4;
     color: white;
 }}
 QPushButton#primaryButton:hover {{
-    background: {COLORS["brand_dark"]};
+    background: #4d168f;
 }}
 QPushButton#dangerButton {{
     color: {COLORS["danger"]};
@@ -159,15 +186,17 @@ QHeaderView::section {{
     font-weight: 600;
 }}
 QProgressBar {{
-    min-height: 10px;
-    max-height: 10px;
+    min-height: 18px;
+    max-height: 18px;
     border: none;
     border-radius: 5px;
     background: #eaecf0;
     text-align: center;
+    color: #241044;
+    font-weight: 700;
 }}
 QProgressBar::chunk {{
-    background: {COLORS["brand"]};
+    background: #6925c4;
     border-radius: 5px;
 }}
 QStatusBar {{
@@ -193,4 +222,16 @@ QDockWidget::title {{
 }}
 """
 
-DARK_QSS = APP_QSS.replace(COLORS["canvas"], "#121826")
+DARK_QSS = (
+    APP_QSS
+    .replace(COLORS["canvas"], "#17131e")
+    .replace(COLORS["surface"], "#241e2c")
+    .replace(COLORS["ink"], "#eee7f5")
+    .replace(COLORS["muted"], "#b6a9c5")
+    .replace(COLORS["line"], "#41364e")
+    .replace(COLORS["brand_soft"], "#382b49")
+    .replace("#f9fafb", "#2b2434")
+    .replace("#f2f4f7", "#302938")
+    .replace("#eaecf0", "#393141")
+    .replace("#f7f3fb", "#2b2434")
+)

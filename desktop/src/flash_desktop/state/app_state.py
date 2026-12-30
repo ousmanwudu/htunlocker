@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Optional
 
 
 @dataclass
 class AppState:
-    api_base: str = "http://127.0.0.1:8000"
+    api_base: str = field(default_factory=lambda: os.getenv("FLASH_API_BASE", ""))
     username: Optional[str] = None
     access_token: Optional[str] = None
     refresh_token: Optional[str] = None
