@@ -1,0 +1,8 @@
+.env.example
+.env
+https://github.com/ousmanwudu/htunlocker
+
+CREATE DATABASE htunlocker_db;
+CREATE USER htunlocker_user WITH ENCRYPTED PASSWORD 'htUnlocker@123%6';
+GRANT ALL PRIVILEGES ON DATABASE htunlocker_db TO htunlocker_user;
+\q

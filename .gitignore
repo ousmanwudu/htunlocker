@@ -21,3 +21,4 @@ dist/
 # Local runtime files
 storage/tmp/
 *.log
+mtkclient
