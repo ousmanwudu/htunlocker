@@ -1,0 +1,20 @@
+[project]
+name = "mtk-flash-platform"
+version = "0.1.0"
+dependencies = [
+    "PySide6",
+    "httpx",
+    "keyring",
+    "platformdirs",
+    "pyusb",
+    "requests",
+    "sqlalchemy",
+    "fastapi",
+    "uvicorn",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+
+[project.optional-dependencies]
+mtk = ["mtkclient @ file:///${PROJECT_ROOT}/mtkclient"]

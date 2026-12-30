@@ -1,0 +1,1 @@
+"""Dialog widgets package for the flash desktop client."""

@@ -1,0 +1,1 @@
+"""Flash desktop tab widgets package."""

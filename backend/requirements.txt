@@ -1,0 +1,32 @@
+
+# git+https://github.com/bkerler/mtkclient.git@master
+# 
+# backend/requirements.txt
+fastapi
+uvicorn
+sqlalchemy
+pyside6
+requests
+celery[redis]>=5.3
+redis>=5.0
+s3fs>=2024.2
+pyusb>=1.2
+watchfiles>=0.21
+fastapi-rls[fastapi]>=0.1.0
+fastapi-tenancy>=0.1.0
+slowapi>=0.1.9
+prometheus-client>=0.20
+# unisoc-pac-tools>=0.1.0
+# tcl-fw[verify]>=4.4.0
+pytest>=8.0
+psycopg[binary]
+python-dotenv
+python-multipart
+psycopg2-binary 
+alembic
+pydantic-settings
+email-validator
+boto3
+pytest-asyncio>=0.23
+# Local dependency for mtkclient
+-e ./mtkclient

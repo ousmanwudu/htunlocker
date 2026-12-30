@@ -1,0 +1,19 @@
+# backend/requirements.txt
+fastapi
+uvicorn
+sqlalchemy
+pyside6
+pyusb
+requests
+pydantic-settings
+python-jose[cryptography]
+passlib[bcrypt]
+PyJWT
+celery
+boto3
+python-multipart
+email-validator
+sse-starlette
+
+# Local dependency for mtkclient
+-e ./mtkclient
