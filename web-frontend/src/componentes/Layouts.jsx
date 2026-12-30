@@ -1,4 +1,4 @@
-import { Activity, LayoutDashboard, ListChecks, Menu, PackageSearch, ShoppingCart, X, Zap } from 'lucide-react';
+import { Activity, Download, FileText, LayoutDashboard, ListChecks, Menu, PackageSearch, ShoppingCart, X, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, NavLink, Outlet } from 'react-router-dom';
 import Navbar from './Navbar.jsx';
@@ -33,6 +33,8 @@ export function AppLayout() {
         { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
         { to: '/admin/licenses', label: 'Licenses', icon: PackageSearch },
         { to: '/admin/users', label: 'Users', icon: Activity },
+        { to: '/admin/blogs', label: 'Blogs', icon: FileText },
+        { to: '/admin/downloads', label: 'Downloads', icon: Download },
       ]
     : [
         { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },

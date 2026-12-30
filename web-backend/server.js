@@ -13,6 +13,7 @@ import firmwareRoutes from './routes/firmware.routes.js';
 import operationRoutes from './routes/operations.routes.js';
 import blogRoutes from './routes/blogs.routes.js';
 import contactRoutes from './routes/contact.routes.js';
+import downloadsRoutes from './routes/downloads.routes.js';
 
 dotenv.config();
 
@@ -47,6 +48,7 @@ app.use('/api/firmwares', firmwareRoutes);
 app.use('/api/operations', operationRoutes);
 app.use('/api/blogs', blogRoutes);
 app.use('/api/contact', contactRoutes);
+app.use('/api/downloads', downloadsRoutes);
 
 initSocket(io);
 

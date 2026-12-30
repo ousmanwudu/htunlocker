@@ -13,6 +13,8 @@ import AdminDashboard from '../pages/admin/Dashboard.jsx';
 import AdminOrders from '../pages/admin/orders.jsx';
 import AdminLicenses from '../pages/admin/Licenses.jsx';
 import AdminUsers from '../pages/admin/users.jsx';
+import AdminBlogs from '../pages/admin/Blogs.jsx';
+import AdminDownloads from '../pages/admin/Downloads.jsx';
 import CustomerDashboard from '../pages/customer/Dashboard.jsx';
 import CustomerHistory from '../pages/customer/History.jsx';
 import CustomerOrders from '../pages/customer/Orders.jsx';
@@ -36,6 +38,8 @@ export default function AppRouter() {
           <Route path="/admin/orders" element={<AdminOrders />} />
           <Route path="/admin/licenses" element={<AdminLicenses />} />
           <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/blogs" element={<AdminBlogs />} />
+          <Route path="/admin/downloads" element={<AdminDownloads />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute />}>
